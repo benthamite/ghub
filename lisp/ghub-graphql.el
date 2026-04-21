@@ -182,6 +182,7 @@ repositories.")
     (unwind-protect
         (progn
           (set-buffer-multibyte t)
+          (setq status (ghub--synthesize-response-error status))
           (let* ((headers (ghub--handle-response-headers status req))
                  (payload (ghub--handle-response-payload req))
                  (data    (assq 'data payload))

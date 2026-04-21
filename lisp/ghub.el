@@ -494,6 +494,7 @@ Signal an error if the id cannot be determined."
     (unwind-protect
         (progn
           (set-buffer-multibyte t)
+          (setq status (ghub--synthesize-response-error status))
           (let* ((unpaginate (ghub--req-unpaginate req))
                  (headers (ghub--handle-response-headers status req))
                  (payload (ghub--handle-response-payload req))
@@ -539,23 +540,33 @@ Signal an error if the id cannot be determined."
 
 (defun ghub--handle-response-headers (_status req)
   (let (headers)
-    (when (memq url-http-end-of-headers '(nil 0))
-      (unless url-debug (setq url-debug t))
-      (error "BUG: Missing headers in response buffer %s" (current-buffer)))
-    (goto-char (point-min))
-    (forward-line 1)
-    (while (re-search-forward "^\\([^:]*\\): \\(.+\\)"
-                              url-http-end-of-headers t)
-      (push (cons (match-string 1)
-                  (match-string 2))
-            headers))
-    (setq headers (nreverse headers))
-    (goto-char (1+ url-http-end-of-headers))
+    (unless (memq url-http-end-of-headers '(nil 0))
+      (goto-char (point-min))
+      (forward-line 1)
+      (while (re-search-forward "^\\([^:]*\\): \\(.+\\)"
+                                url-http-end-of-headers t)
+        (push (cons (match-string 1)
+                    (match-string 2))
+              headers))
+      (setq headers (nreverse headers))
+      (goto-char (1+ url-http-end-of-headers)))
     (if (and req (or (ghub--req-callback req)
                      (ghub--req-errorback req)))
         (setq-local ghub-response-headers headers)
       (setq-default ghub-response-headers headers))
     headers))
+
+(defun ghub--synthesize-response-error (status)
+  "Return STATUS with a synthesized :error if the response is empty.
+When the connection is terminated before any HTTP response is received
+\(e.g. \"connection broken by remote peer\"), `url-http' may invoke the
+callback without recording an error in STATUS.  Detect that case using
+the buffer-local `url-http-end-of-headers' and synthesize an :error so
+that the existing error-handling paths are taken."
+  (if (and (memq url-http-end-of-headers '(nil 0))
+           (not (plist-get status :error)))
+      (plist-put status :error '(error http-empty-response))
+    status))
 
 (defun ghub--handle-response-error (status payload req)
   (if-let ((err (plist-get status :error)))
