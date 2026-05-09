@@ -82,6 +82,8 @@ repositories.")
   (when (eq callback 'pp)
     (setq callback #'ghub--graphql-pp-response)
     (setq noerror t))
+  (when (or callback errorback)
+    (setq noerror t))
   (ghub--graphql-retrieve
    (ghub--make-graphql-req
     :url         (ghub--encode-url
@@ -190,8 +192,10 @@ repositories.")
                  (errors  (and (not (and (ghub--req-noerror req)
                                          (assq 'data payload)))
                                (assq 'errors payload))))
-            (cond ((or err errors)
-                   (when (and (not err) ghub-debug)
+            (cond (err
+                   (ghub--graphql-handle-failure req err headers status))
+                  (errors
+                   (when ghub-debug
                      (ignore-errors (json-pretty-print (point) (point-max)))
                      (pop-to-buffer buf))
                    (if (ghub--req-noerror req)
@@ -208,13 +212,19 @@ repositories.")
   (setf (ghub--req-value req) errors)
   (cond-let
     ([errorback (ghub--req-errorback req)]
-     (ghub--graphql-run-callback req errorback errors headers status req))
+     (if (eq errorback t)
+         (ghub--graphql-signal-error req errors)
+       (ghub--graphql-run-callback req errorback errors headers status req)))
     ((ghub--req-noerror req)
      (when-let ((callback (ghub--req-callback req)))
        (ghub--graphql-run-callback req callback errors)))
-    ((ghub--signal-error (if (eq (car errors) 'errors)
-                             (cons 'ghub-graphql-error (cdr errors))
-                           errors)))))
+    ((ghub--graphql-signal-error req errors))))
+
+(defun ghub--graphql-signal-error (req errors)
+  (ghub--signal-error (if (eq (car errors) 'errors)
+                          (cons 'ghub-graphql-error (cdr errors))
+                        errors)
+                      nil req))
 
 (defun ghub--graphql-handle-success (req data)
   (ghub--graphql-set-mode-line req)

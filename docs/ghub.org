@@ -623,7 +623,10 @@ also more opinionated.
   and want to avoid fetching data again that you already have.
 
   Other arguments behave as for ~ghub-graphql~ and ~ghub-request~, more or
-  less.  If ~CALLBACK~ is ~nil~, pretty-print the response.
+  less.  For asynchronous requests, transport failures are passed to
+  ~ERRORBACK~, or to ~CALLBACK~ if no errorback was provided; ~ERRORBACK~
+  may also be ~t~, in which case the error is signaled.  If ~CALLBACK~ is
+  ~nil~, pretty-print the response.
 
 Using ~ghub--graphql-vacuum~, the following resource specific functions
 are implemented.  These functions are not part of the public API yet
